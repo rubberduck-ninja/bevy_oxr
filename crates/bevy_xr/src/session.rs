@@ -1,6 +1,6 @@
 use std::convert::identity;
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use bevy_app::{App, AppExit, MainScheduleOrder, Plugin, PostUpdate, PreUpdate};
 use bevy_camera::visibility::Visibility;
@@ -19,12 +19,12 @@ use bevy_ecs::schedule::{
 };
 use bevy_ecs::system::{Local, Query, Res, ResMut};
 use bevy_ecs::world::DeferredWorld;
-use bevy_render::extract_resource::{ExtractResource, ExtractResourcePlugin};
-use bevy_render::{Render, RenderApp, RenderSystems};
-use bevy_transform::components::{GlobalTransform, Transform};
-use bevy_transform::TransformSystems;
-#[cfg(feature="reflect")]
+use bevy_extract::extract_resource::{ExtractResource, ExtractResourcePlugin};
+#[cfg(feature = "reflect")]
 use bevy_reflect::Reflect;
+use bevy_render::{Render, RenderApp, RenderSystems};
+use bevy_transform::TransformSystems;
+use bevy_transform::components::{GlobalTransform, Transform};
 
 /// Message sent to instruct backends to create an XR session. Only works when the [`XrState`] is [`Available`](XrState::Available).
 #[derive(Message, Clone, Copy, Default)]
@@ -103,6 +103,7 @@ pub enum XrRenderSystems {
 
 /// The root transform's global position for late latching in the render world.
 #[derive(ExtractResource, Resource, Clone, Copy, Default)]
+#[extract_app(RenderApp)]
 pub struct XrRootTransform(pub GlobalTransform);
 
 /// Component used to specify the entity we should use as the tracking root.
@@ -189,8 +190,8 @@ impl Plugin for XrSessionPlugin {
         }
 
         app.add_plugins((
-            ExtractResourcePlugin::<XrState>::default(),
-            ExtractResourcePlugin::<XrRootTransform>::default(),
+            ExtractResourcePlugin::<XrState, RenderApp>::default(),
+            ExtractResourcePlugin::<XrRootTransform, RenderApp>::default(),
         ))
         .init_resource::<XrRootTransform>()
         .add_systems(
@@ -243,6 +244,7 @@ pub struct XrStateChanged(pub XrState);
 /// A resource in the main world and render world representing the current session state.
 #[derive(Clone, Copy, Debug, ExtractResource, Resource, PartialEq, Eq)]
 #[repr(u8)]
+#[extract_app(RenderApp)]
 pub enum XrState {
     /// An XR session is not available here
     Unavailable,

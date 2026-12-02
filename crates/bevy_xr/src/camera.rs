@@ -5,11 +5,12 @@ use bevy_camera::{Camera3d, CameraProjection};
 use bevy_ecs::{component::Component, schedule::SystemSet};
 use bevy_math::{Mat4, Vec3A, Vec4};
 // use bevy::prelude::SystemSet;
-#[cfg(feature = "reflect")]
-use bevy_reflect::std_traits::ReflectDefault;
+use bevy_extract::extract_component::{ExtractComponent, ExtractComponentPlugin};
 #[cfg(feature = "reflect")]
 use bevy_reflect::Reflect;
-use bevy_render::extract_component::{ExtractComponent, ExtractComponentPlugin};
+#[cfg(feature = "reflect")]
+use bevy_reflect::std_traits::ReflectDefault;
+use bevy_render::RenderApp;
 
 use crate::session::XrTracker;
 
@@ -17,7 +18,7 @@ pub struct XrCameraPlugin;
 
 impl Plugin for XrCameraPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(ExtractComponentPlugin::<XrCamera>::default());
+        app.add_plugins(ExtractComponentPlugin::<XrCamera, RenderApp>::default());
     }
 }
 
@@ -44,6 +45,7 @@ impl Default for XrProjection {
 /// Marker component for an XR view. It is the backends responsibility to update this.
 #[derive(Clone, Copy, Component, ExtractComponent, Debug, Default)]
 #[require(Camera3d, XrTracker)]
+#[extract_app(RenderApp)]
 pub struct XrCamera(pub u32);
 
 impl CameraProjection for XrProjection {
@@ -108,7 +110,7 @@ pub fn calculate_projection(near_z: f32, fov: Fov) -> Mat4 {
     // return Mat4::perspective_infinite_reverse_rh(y_fov, x_fov / y_fov, self.near);
 
     let far_z = -1.; //   use infinite proj
-                     // let far_z = self.far;
+    // let far_z = self.far;
 
     let tan_angle_left = fov.angle_left.tan();
     let tan_angle_right = fov.angle_right.tan();
@@ -196,8 +198,8 @@ pub fn calculate_projection(near_z: f32, fov: Fov) -> Mat4 {
 mod tests {
     use std::f32::{self, consts::PI};
 
-    use bevy_math::{Mat4,Vec3A};
     use bevy_camera::{CameraProjection, PerspectiveProjection};
+    use bevy_math::{Mat4, Vec3A};
 
     const TEST_VALUES: &[(f32, f32)] = &[(0.5, 100.0), (50.0, 200.0)];
 
