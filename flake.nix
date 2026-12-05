@@ -1,135 +1,66 @@
 {
+  description = "A flake using nix-community's fenix wrapped with bevy-flake.";
+
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    bevy-flake = {
+      url = "github:swagtop/bevy-flake";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     fenix = {
       url = "github:nix-community/fenix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    flake-utils.url = "github:numtide/flake-utils";
   };
 
-  outputs =
-    { self
-    , nixpkgs
-    , fenix
-    , flake-utils
-    ,
-    }:
-    flake-utils.lib.eachDefaultSystem (
-      system:
-      let
-        # setup pkgs
-        pkgs = import nixpkgs {
-          inherit system;
-          overlays = [ fenix.overlays.default ];
-          config = {
-            android_sdk.accept_license = true;
-            allowUnfree = true;
-          };
-        };
-        # the entire rust toolchain with required targets
-        rustToolchain = with fenix.packages.${system};
-          combine [
-            (stable.withComponents [
-              "rustc"
-              "cargo"
-              "rustfmt"
-              "clippy"
-              "rust-src"
-            ])
+  outputs = {
+    bevy-flake,
+    fenix,
+    ...
+  }:
+    bevy-flake.lib.mkFlake {
+      perSystem = {
+        pkgs,
+        system,
+        packages,
+        formatter,
+        ...
+      }: {
+        inherit packages formatter;
 
-            targets.wasm32-unknown-unknown.stable.rust-std
-            targets.aarch64-linux-android.stable.rust-std
-            targets.x86_64-pc-windows-gnu.stable.rust-std
+        devShells.default = pkgs.mkShell {
+          name = "bevy-flake-fenix";
+          packages = [
+            packages.rust-toolchain
+            packages.dioxus-cli
+            # packages.bevy-cli
           ];
-        androidComposition = pkgs.androidenv.composeAndroidPackages {
-          abiVersions = [ "arm64-v8a" ];
-          includeNDK = true;
-          platformVersions = [ "32" ];
         };
-        androidStudio = pkgs.android-studio.withSdk androidComposition.androidsdk;
-        xbuild = pkgs.callPackage ./xbuild { };
-      in
-      {
-        packages.default = xbuild;
-        devShells.default = pkgs.mkShell rec {
-          # build dependencies
-          nativeBuildInputs = with pkgs; [
-            jdk
-            kotlin
-            gradle
-            squashfsTools
-            clang
-            lldb
-            libllvm
-            lld
-            androidComposition.androidsdk
-            
-            # the entire rust toolchain
-            rustToolchain
+      };
 
-            # tool for cross compiling
-            cargo-apk
-            xbuild
+      config = {
+        pkgs,
+        system,
+        ...
+      }: {
+        src = builtins.path {
+          name = "src";
+          path = ./.;
 
-            pkg-config
-            openssl
-
-            # Common cargo tools we often use
-            cargo-deny
-            cargo-expand
-            cargo-binutils
-
-            # cmake for openxr
-            cmake
-          ];
-
-          # runtime dependencies
-          buildInputs =
-            [
-              pkgs.zstd
-              pkgs.libxml2
-            ]
-            ++ pkgs.lib.optionals pkgs.stdenv.isLinux (with pkgs; [
-              # bevy dependencies
-              udev
-              alsa-lib
-              # vulkan
-              vulkan-loader
-              vulkan-headers
-              vulkan-tools
-              vulkan-validation-layers
-              # x11
-              xorg.libX11
-              xorg.libXcursor
-              xorg.libXi
-              xorg.libXrandr
-              # wayland
-              libxkbcommon
-              wayland
-              # xr
-              openxr-loader
-              libGL
-            ])
-            ++ pkgs.lib.optionals pkgs.stdenv.isDarwin [
-              pkgs.darwin.apple_sdk.frameworks.Cocoa
-              # # This is missing on mac m1 nix, for some reason.
-              # # see https://stackoverflow.com/a/69732679
-              pkgs.libiconv
-            ];
-
-          # android vars
-          ANDROID_HOME = "${androidComposition.androidsdk}/libexec/android-sdk";
-          ANDROID_NDK_ROOT = "${ANDROID_HOME}/ndk-bundle";
-
-          LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath buildInputs;
-          # this is most likely not needed. for some reason shadows flicker without it.
-          AMD_VULKAN_ICD = "RADV";
-
-
+          # Ignore files that aren't needed in compilation of Bevy project.
+          filter = path: type:
+            !(builtins.elem (baseNameOf path) [
+              "flake.lock"
+              "flake.nix"
+            ]);
         };
-        # This only formats the nix files.
-        formatter = pkgs.nixpkgs-fmt;
-      }
-    );
+
+        rustToolchain = targets: let
+          channel = "stable"; # For nightly, use "latest".
+          fx = fenix.packages.${system};
+          stds = map (target: fx.targets.${target}.${channel}.rust-std) targets;
+        in
+          fx.combine ([fx.${channel}.toolchain] ++ stds);
+      };
+    };
 }
